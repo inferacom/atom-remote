@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Atom phone remote, loader (Personal - pedalboard-3, Claude Opus 5.5, 2026-12-06). NEED: Ralph runs GigRig's own editor on his iPhone
+     (Bluefy, Bluetooth to his G3 Atom) and lets Claude make edits by signed messages. Unofficial, personal use; not made or endorsed by GigRig. Nothing of GigRig's is copied here: the editor is
+     fetched live from GigRig's site at each load and runs as is; remote.js adds a listener that is OFF until he turns it on. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1200">
+<meta name="robots" content="noindex,nofollow">
+<title>Atom remote (unofficial, personal use)</title></head>
+<body style="font:16px system-ui;padding:24px">Loading GigRig's editor…
+<script>
+(async () => {
+  const EDITOR = 'https://gigrig-g3-editor.vercel.app/glass/';
+  const SELF = new URL('remote.js', location.href).href;
+  // The editor reads its device from ?device= (else storage, else G3): pin the Atom, and start without a #view.
+  try { localStorage.setItem('g3editor.device', JSON.stringify('atom')); } catch (e) {}
+  history.replaceState(null, '', location.pathname + '?device=atom');
+  let html;
+  try { const r = await fetch(EDITOR, {cache: 'no-store'}); if (!r.ok) throw r.status; html = await r.text(); }
+  catch (e) { document.body.textContent = 'Could not load GigRig\'s editor (' + e + '). Check the connection and reload.'; return; }
+  // Relative files (scripts, styles) resolve to GigRig's site; our listener loads last, by its absolute address.
+  // Desktop width on the phone (Bluefy has no zoom): the editor's own viewport line is swapped for a fixed 1200 px one.
+  html = html.replace(/<meta[^>]+name=["']viewport["'][^>]*>/i, '<meta name="viewport" content="width=1200">')
+             .replace(/<title>[^<]*<\/title>/i, '<title>Atom remote (unofficial, personal use)</title>')
+             .replace(/<head([^>]*)>/i, '<head$1><base href="' + EDITOR + '"><meta name="robots" content="noindex,nofollow">')
+             .replace(/<\/body>/i, '<script src="' + SELF + '"><\/script></body>');
+  document.open(); document.write(html); document.close();
+})();
+</script></body></html>
