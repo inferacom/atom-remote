@@ -59,7 +59,7 @@
     return;
   }
 
-  let key, cmdTopic, resTopic, on = false, es = null;
+  let key, cmdTopic, resTopic, on = false;
   const seen = new Set(JSON.parse(localStorage.getItem('pbremote.seen') || '[]'));
   const remember = id => { seen.add(id); const a = [...seen].slice(-300); localStorage.setItem('pbremote.seen', JSON.stringify(a)); };
 
@@ -160,12 +160,29 @@
     try { const x = await fetch(RELAY + resTopic, {method: 'POST', body}); if (!x.ok) log('reply refused by relay: ' + x.status); }
     catch (e) { log('reply not sent: ' + e); }
   }
+  // Listening: a WebSocket to the relay (iPhone browsers keep these well); if it keeps failing, ask every 6 s instead.
+  let ws = null, pollT = 0, lastId = 'all', fails = 0;
+  const take = m => { if (m && m.event === 'message' && typeof m.message === 'string') { lastId = m.id || lastId; handle(m.message); } };
   function start() {
-    es = new EventSource(RELAY + cmdTopic + '/sse');
-    es.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.event === 'message' && typeof m.message === 'string') handle(m.message); } catch (e) {} };
-    es.onerror = () => log('relay: reconnecting');
+    lastId = Math.floor(Date.now() / 1000) - 5;
+    if (fails < 3) {
+      try {
+        ws = new WebSocket(RELAY.replace('https:', 'wss:') + cmdTopic + '/ws?since=' + lastId);
+        ws.onopen = () => { fails = 0; log('relay: listening'); };
+        ws.onmessage = ev => { try { take(JSON.parse(ev.data)); } catch (e) {} };
+        ws.onclose = () => { ws = null; if (!on) return; fails++; log('relay: reconnecting (' + fails + ')'); setTimeout(() => { if (on && !ws && !pollT) start(); }, 2000); };
+        return;
+      } catch (e) { fails = 3; }
+    }
+    log('relay: checking every 6 s');
+    const poll = async () => { if (!on) return;
+      try { const r = await fetch(RELAY + cmdTopic + '/json?poll=1&since=' + lastId);
+        for (const line of (await r.text()).split('\n')) { if (line.trim()) { try { take(JSON.parse(line)); } catch (e) {} } } } catch (e) { log('relay: ' + e); }
+      pollT = setTimeout(poll, 6000); };
+    poll();
   }
+  function stop() { if (ws) { const w = ws; ws = null; w.onclose = null; w.close(); } if (pollT) { clearTimeout(pollT); pollT = 0; } }
   function paint() { btn.textContent = on ? 'Remote ON (tap to stop)' : 'Remote OFF (tap to let Claude edit)'; btn.style.background = on ? '#1a7f37' : '#444'; btn.style.color = '#fff'; }
-  btn.onclick = () => { on = !on; gen++; paint(); log(on ? 'remote on' : 'remote off'); if (on && !es) start(); if (!on && es) { es.close(); es = null; } };
+  btn.onclick = () => { on = !on; gen++; paint(); log(on ? 'remote on' : 'remote off'); if (on) { fails = 0; stop(); start(); } else stop(); };
   setup().then(() => { paint(); log('paired; remote is off until you tap it' + (EDITS ? '' : ' (this version only reads)')); }).catch(e => { btn.textContent = 'Remote: key error'; btn.disabled = true; log(String(e)); });
 })();
