@@ -163,8 +163,9 @@
   // Listening: a WebSocket to the relay (iPhone browsers keep these well); if it keeps failing, ask every 6 s instead.
   let ws = null, pollT = 0, lastId = 'all', fails = 0;
   const take = m => { if (m && m.event === 'message' && typeof m.message === 'string') { lastId = m.id || lastId; handle(m.message); } };
+  let since0 = 0;
   function start() {
-    lastId = Math.floor(Date.now() / 1000) - 5;
+    if (lastId === 'all' || !since0) { since0 = Math.floor(Date.now() / 1000) - 5; lastId = since0; }
     if (fails < 3) {
       try {
         ws = new WebSocket(RELAY.replace('https:', 'wss:') + cmdTopic + '/ws?since=' + lastId);
@@ -181,6 +182,8 @@
       pollT = setTimeout(poll, 6000); };
     poll();
   }
+  // iPhone pauses a page in the background: on return, reconnect at once and fetch what came meanwhile
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && on) { log('back: catching up'); fails = 0; stop(); start(); } });
   function stop() { if (ws) { const w = ws; ws = null; w.onclose = null; w.close(); } if (pollT) { clearTimeout(pollT); pollT = 0; } }
   function paint() { btn.textContent = on ? 'Remote ON (tap to stop)' : 'Remote OFF (tap to let Claude edit)'; btn.style.background = on ? '#1a7f37' : '#444'; btn.style.color = '#fff'; }
   btn.onclick = () => { on = !on; gen++; paint(); log(on ? 'remote on' : 'remote off'); if (on) { fails = 0; stop(); start(); } else stop(); };
